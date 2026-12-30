@@ -784,7 +784,6 @@
     }
 
     function saveCurrentState() {
-      // Remove any "future" redo states if we made a new move
       var trimmedStates = [];
       for (var i = 0; i <= currentStateIndex; i++) {
         trimmedStates.push(savedStates[i]);
