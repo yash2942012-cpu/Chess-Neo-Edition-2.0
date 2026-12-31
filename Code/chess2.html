@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#101722">
   <title>Chess Neo 2.0</title>
   <style>
+    /* BASIC PAGE RULES: box sizing, page background and default fonts. */
     * {
       box-sizing: border-box
     }
@@ -93,6 +94,7 @@
       cursor: not-allowed
     }
 
+    /* MAIN LAYOUT: the game board and the side information panel. */
     .app {
       width: min(1320px, 100%);
       margin: auto
@@ -133,6 +135,7 @@
     }
 
     .game-panel,
+    /* SIDE PANEL: settings, move history and game controls. */
     .side-panel {
       background: linear-gradient(180deg, #192535f2, #121c29f2);
       border: 1px solid #2a3a4e;
@@ -238,6 +241,7 @@
       box-shadow: 0 18px 40px #0008
     }
 
+    /* BOARD SQUARES: colors, selected squares and move hints. */
     .square {
       position: relative;
       display: grid;
@@ -479,12 +483,14 @@
       min-height: 17px
     }
 
+    /* SMALL ANIMATION USED WHILE THE COMPUTER IS THINKING. */
     @keyframes pulse {
       50% {
         opacity: 0.35
       }
     }
 
+    /* RESPONSIVE DESIGN: rearrange panels on smaller screens. */
     @media (max-width: 900px) {
       body {
         padding: 14px
@@ -678,9 +684,37 @@
   <script>
     "use strict";
 
+    /* ================================================================
+       NOTES
+       ----------------------------------------------------------------
+       This is one complete web page. It uses three web technologies:
+
+       1. HTML creates the elements (board, buttons, menus and panels).
+       2. CSS controls how those elements look and fit different screens.
+       3. JavaScript contains the game rules and responds to clicks.
+
+       HOW THE JAVASCRIPT IS ORGANIZED
+       - SETTINGS: values that describe the current game.
+       - BOARD HELPERS: create, check and copy the 10 x 10 board.
+       - MOVEMENT RULES: calculate where each kind of piece can move.
+       - GAMEPLAY: select pieces, make moves and detect the end of a game.
+       - DISPLAY: redraw the board and update the information panels.
+       - COMPUTER PLAYER: evaluate positions and choose a move.
+       - SOUND AND EVENTS: play sounds and connect buttons to functions.
+
+       PIECE CODES
+       K = King, Q = Commander, R = Rook, N = Knight,
+       A = Archer, X = Cannon, P = Phoenix, p = Pawn.
+       Each piece is stored as an object: { type: "R", color: "W" }.
+       W means White and B means Black. An empty square is null.
+
+       ================================================================ */
+
+    // BOARD SETTINGS: the board has ten rows and ten columns.
     var BOARD_SIZE = 10;
     var LETTERS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
 
+    // Convert the short internal piece code into the symbol shown on the board.
     function getPieceSymbol(pieceType) {
       if (pieceType === "K") return "♛";
       if (pieceType === "Q") return "⚔";
@@ -693,6 +727,7 @@
       return "";
     }
 
+    // Give each piece a value. The computer uses these numbers when comparing positions.
     function getPieceScore(pieceType) {
       if (pieceType === "K") return 20000;
       if (pieceType === "Q") return 850;
@@ -705,6 +740,8 @@
       return 0;
     }
 
+    // GAME STATE: these variables describe what is happening right now.
+    // The board is a two-dimensional array: board[row][column].
     var board = [];
     var currentTurn = "W";
     var selectedRow = -1;
@@ -726,6 +763,7 @@
     var audioContext = null;
     var gameCounter = 0;
 
+    // Return true only when a row and column point to a square on the 10 x 10 board.
     function isInsideBoard(row, col) {
       if (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE) {
         return true;
@@ -734,6 +772,7 @@
       }
     }
 
+    // Switch turns: White becomes Black, and Black becomes White.
     function getOtherColor(color) {
       if (color === "W") {
         return "B";
@@ -742,6 +781,7 @@
       }
     }
 
+    // Make a separate copy of every row and piece. This prevents test moves from changing the real board.
     function copyBoard(oldBoard) {
       var newBoard = [];
       for (var r = 0; r < BOARD_SIZE; r++) {
@@ -762,6 +802,11 @@
       return newBoard;
     }
 
+    // Copy one move object, including the captured piece when there is one.
+    // A move is stored as an object with the starting and ending squares.
+    // Example: { fromRow: 1, fromCol: 0, toRow: 2, toCol: 0 }.
+    // Extra fields remember the piece, captured piece and pawn promotion.
+    // Undo, redo and the move list all use this information.
     function copyMove(move) {
       var copiedCaptured = null;
       if (move.captured !== null) {
@@ -783,6 +828,7 @@
       };
     }
 
+    // Save a snapshot so the player can undo or redo moves later.
     function saveCurrentState() {
       var trimmedStates = [];
       for (var i = 0; i <= currentStateIndex; i++) {
@@ -809,6 +855,7 @@
       updateMoveHistoryDisplay();
     }
 
+    // Restore a previously saved snapshot and refresh the screen.
     function loadState(state) {
       board = copyBoard(state.board);
       currentTurn = state.currentTurn;
@@ -826,7 +873,9 @@
       drawEverything();
     }
 
+    // Create an empty 10 x 10 board, then place all starting pieces on it.
     function makeStartingBoard() {
+      // First create ten empty rows. Each row will contain ten null values.
       var grid = [];
       for (var r = 0; r < BOARD_SIZE; r++) {
         var row = [];
@@ -859,6 +908,7 @@
       return grid;
     }
 
+    // Check every square between two positions. Sliding pieces cannot pass through another piece.
     function isPathClear(grid, startRow, startCol, endRow, endCol) {
       var rowStep = 0;
       if (endRow > startRow) rowStep = 1;
@@ -881,6 +931,7 @@
       return true;
     }
 
+    // Check whether one piece could attack a target square. This is also used to detect check.
     function canAttack(grid, piece, startRow, startCol, targetRow, targetCol) {
       var diffRow = targetRow - startRow;
       var diffCol = targetCol - startCol;
@@ -981,6 +1032,7 @@
       return false;
     }
 
+    // Look through the board to see whether any piece of a chosen color attacks a square.
     function isSquareUnderAttack(grid, targetRow, targetCol, attackerColor) {
       for (var r = 0; r < BOARD_SIZE; r++) {
         for (var c = 0; c < BOARD_SIZE; c++) {
@@ -995,6 +1047,7 @@
       return false;
     }
 
+    // Find the row and column where the chosen color's King is located.
     function findKing(grid, color) {
       for (var r = 0; r < BOARD_SIZE; r++) {
         for (var c = 0; c < BOARD_SIZE; c++) {
@@ -1007,6 +1060,7 @@
       return null;
     }
 
+    // A King is in check when the other color attacks the square occupied by that King.
     function isKingInCheck(grid, color) {
       var kingPos = findKing(grid, color);
       if (kingPos === null) {
@@ -1016,6 +1070,7 @@
       return isSquareUnderAttack(grid, kingPos.row, kingPos.col, enemyColor);
     }
 
+    // Add a destination only when it is on the board and does not contain a friendly piece or the enemy King.
     function tryAddMove(grid, list, pieceColor, targetRow, targetCol) {
       if (!isInsideBoard(targetRow, targetCol)) {
         return;
@@ -1028,6 +1083,9 @@
       }
     }
 
+    // Build the possible destinations for one piece, before checking whether its King would be left in check.
+    // Each piece has its own movement rules below. The arrays of directions
+    // are reused so that the same loop can check several directions.
     function getRawMovesForPiece(grid, row, col) {
       var piece = grid[row][col];
       var moves = [];
@@ -1206,6 +1264,7 @@
       return moves;
     }
 
+    // Apply a move to a copied board. The computer and legal-move checker use this to test positions safely.
     function makeMoveOnCopy(grid, fromRow, fromCol, toRow, toCol) {
       var nextGrid = copyBoard(grid);
       var movingPiece = nextGrid[fromRow][fromCol];
@@ -1233,7 +1292,12 @@
       };
     }
 
+    // Find every move for a color, then remove moves that leave that color's King in check.
+    // Collect possible moves, then test each one on a copied board.
+    // If a move leaves that player's King in check, reject the move.
+    // The returned list therefore contains only legal moves.
     function getAllLegalMoves(grid, color) {
+      // A legal move is a move that does not leave our own King in check.
       var legalMoves = [];
 
       for (var r = 0; r < BOARD_SIZE; r++) {
@@ -1262,6 +1326,7 @@
       return legalMoves;
     }
 
+    // Turn a move into the short readable text displayed in the move-history panel.
     function createMoveText(move, pieceType) {
       var fromText = LETTERS[move.fromCol] + (move.fromRow + 1);
       var toText = LETTERS[move.toCol] + (move.toRow + 1);
@@ -1280,6 +1345,7 @@
       return text;
     }
 
+    // Apply a real move, record captures, switch turns, check for checkmate or stalemate, and refresh the game.
     function playMove(move) {
       if (gameOver || computerThinking) {
         return;
@@ -1358,6 +1424,7 @@
       }
     }
 
+    // Check whether a clicked square is one of the destinations currently highlighted for the selected piece.
     function isPossibleMoveSquare(row, col) {
       for (var i = 0; i < possibleMovesForSelected.length; i++) {
         if (possibleMovesForSelected[i].row === row && possibleMovesForSelected[i].col === col) {
@@ -1367,8 +1434,12 @@
       return false;
     }
 
+    // Rebuild the board and refresh all visible game information from the current JavaScript variables.
+    // DISPLAY CODE: the board is drawn from the data in the board array.
+    // The HTML is recreated here whenever a move or setting changes.
     function drawEverything() {
       var boardElement = document.getElementById("board");
+      // Clear the old squares before drawing the current board again.
       boardElement.innerHTML = "";
 
       var kingPos = findKing(board, currentTurn);
@@ -1514,6 +1585,68 @@
       updateMoveHistoryDisplay();
     }
 
+    // Show or hide the settings that are relevant to the selected game mode.
+    function updateModeDropdowns() {
+      var colorField = document.getElementById("colorField");
+      var difficultyField = document.getElementById("difficultyField");
+      if (gameMode === "cpu") {
+        colorField.style.display = "flex";
+        difficultyField.style.display = "flex";
+      } else {
+        colorField.style.display = "none";
+        difficultyField.style.display = "none";
+      }
+    }
+
+    // Estimate how good a board position is for the computer by adding up piece values and position bonuses.
+    function evaluateBoard(grid, aiColor) {
+      var totalScore = 0;
+
+      for (var r = 0; r < BOARD_SIZE; r++) {
+        for (var c = 0; c < BOARD_SIZE; c++) {
+          var piece = grid[r][c];
+          if (piece === null) {
+            continue;
+          }
+
+          var value = getPieceScore(piece.type);
+
+          if (piece.type === "p") {
+            var forwardDistance = BOARD_SIZE - 1 - r;
+            if (piece.color === "W") {
+              forwardDistance = r;
+            }
+            value = value + forwardDistance * 3;
+          }
+
+          if (piece.type === "N" || piece.type === "P" || piece.type === "Q") {
+            value = value + (4.5 - Math.abs(4.5 - r)) + (4.5 - Math.abs(4.5 - c));
+          }
+
+          if (piece.color === aiColor) {
+            totalScore = totalScore + value;
+          } else {
+            totalScore = totalScore - value;
+          }
+        }
+      }
+
+      var aiKing = findKing(grid, aiColor);
+      var enemyColor = getOtherColor(aiColor);
+      var enemyKing = findKing(grid, enemyColor);
+
+      if (aiKing !== null && isSquareUnderAttack(grid, aiKing.row, aiKing.col, enemyColor)) {
+        totalScore = totalScore - 45;
+      }
+      if (enemyKing !== null && isSquareUnderAttack(grid, enemyKing.row, enemyKing.col, aiColor)) {
+        totalScore = totalScore + 45;
+      }
+
+      return totalScore;
+    }
+
+
+    // Show the recorded moves in the move-history panel.
     function updateMoveHistoryDisplay() {
       var listEl = document.getElementById("moveList");
       if (moveHistory.length === 0) {
@@ -1550,65 +1683,7 @@
       listEl.scrollTop = listEl.scrollHeight;
     }
 
-    function updateModeDropdowns() {
-      var colorField = document.getElementById("colorField");
-      var difficultyField = document.getElementById("difficultyField");
-      if (gameMode === "cpu") {
-        colorField.style.display = "flex";
-        difficultyField.style.display = "flex";
-      } else {
-        colorField.style.display = "none";
-        difficultyField.style.display = "none";
-      }
-    }
-
-    function newGame(askConfirm) {
-      if (askConfirm && moveHistory.length > 0) {
-        var sure = confirm("Start a new Chess Neo game? The current game will be lost.");
-        if (!sure) {
-          return;
-        }
-      }
-
-      gameCounter = gameCounter + 1;
-      gameMode = document.getElementById("mode").value;
-      playerColor = document.getElementById("playerColor").value;
-      difficulty = document.getElementById("difficulty").value;
-
-      updateModeDropdowns();
-
-      board = makeStartingBoard();
-      currentTurn = "W";
-      selectedRow = -1;
-      selectedCol = -1;
-      possibleMovesForSelected = [];
-      moveHistory = [];
-      capturedByWhite = [];
-      capturedByBlack = [];
-      gameOver = false;
-      computerThinking = false;
-      isBoardFlipped = false;
-
-      savedStates = [];
-      currentStateIndex = 0;
-      saveCurrentState();
-
-      playSound("start");
-      drawEverything();
-
-      if (gameMode === "cpu") {
-        var colorName = "White";
-        if (playerColor === "B") colorName = "Black";
-        document.getElementById("toast").textContent = "You are " + colorName + ".";
-      } else {
-        document.getElementById("toast").textContent = "Local two-player game.";
-      }
-
-      if (gameMode === "cpu" && playerColor === "B") {
-        startComputerTurn();
-      }
-    }
-
+    // Handle a click on a board square: select a piece or move the selected piece.
     function onSquareClicked(row, col) {
       if (gameOver || computerThinking) {
         return;
@@ -1664,6 +1739,55 @@
       }
     }
 
+    // Read the selected settings, reset the board and start a fresh game.
+    function newGame(askConfirm) {
+      if (askConfirm && moveHistory.length > 0) {
+        var sure = confirm("Start a new Chess Neo game? The current game will be lost.");
+        if (!sure) {
+          return;
+        }
+      }
+
+      gameCounter = gameCounter + 1;
+      gameMode = document.getElementById("mode").value;
+      playerColor = document.getElementById("playerColor").value;
+      difficulty = document.getElementById("difficulty").value;
+
+      updateModeDropdowns();
+
+      board = makeStartingBoard();
+      currentTurn = "W";
+      selectedRow = -1;
+      selectedCol = -1;
+      possibleMovesForSelected = [];
+      moveHistory = [];
+      capturedByWhite = [];
+      capturedByBlack = [];
+      gameOver = false;
+      computerThinking = false;
+      isBoardFlipped = false;
+
+      savedStates = [];
+      currentStateIndex = 0;
+      saveCurrentState();
+
+      playSound("start");
+      drawEverything();
+
+      if (gameMode === "cpu") {
+        var colorName = "White";
+        if (playerColor === "B") colorName = "Black";
+        document.getElementById("toast").textContent = "You are " + colorName + ".";
+      } else {
+        document.getElementById("toast").textContent = "Local two-player game.";
+      }
+
+      if (gameMode === "cpu" && playerColor === "B") {
+        startComputerTurn();
+      }
+    }
+
+    // Go back to an earlier saved state. In computer mode, undo the player's move and the computer reply together.
     function undoMove() {
       if (currentStateIndex <= 0 || computerThinking) {
         return;
@@ -1680,6 +1804,7 @@
       document.getElementById("toast").textContent = "Move undone.";
     }
 
+    // Move forward through saved states. In computer mode, allow the computer to reply when needed.
     function redoMove() {
       if (currentStateIndex >= savedStates.length - 1 || computerThinking) {
         return;
@@ -1699,79 +1824,49 @@
       document.getElementById("toast").textContent = "Move restored.";
     }
 
-    function evaluateBoard(grid, aiColor) {
-      var totalScore = 0;
+    // Give a move a priority score so the computer can examine promising
+    // moves first. Capturing a valuable piece gets a high score. Promotion
+    // also gets a bonus because it makes a pawn more powerful.
+    function getMovePriority(grid, move) {
+      var priority = 0;
 
-      for (var r = 0; r < BOARD_SIZE; r++) {
-        for (var c = 0; c < BOARD_SIZE; c++) {
-          var piece = grid[r][c];
-          if (piece === null) {
-            continue;
-          }
+      var pieceBeingCaptured = grid[move.toRow][move.toCol];
+      var pieceDoingTheMove = grid[move.fromRow][move.fromCol];
 
-          var value = getPieceScore(piece.type);
+      if (pieceBeingCaptured !== null) {
+        var capturedPieceValue = getPieceScore(pieceBeingCaptured.type);
+        var movingPieceValue = getPieceScore(pieceDoingTheMove.type);
 
-          if (piece.type === "p") {
-            var forwardDistance = BOARD_SIZE - 1 - r;
-            if (piece.color === "W") {
-              forwardDistance = r;
-            }
-            value = value + forwardDistance * 3;
-          }
-
-          if (piece.type === "N" || piece.type === "P" || piece.type === "Q") {
-            value = value + (4.5 - Math.abs(4.5 - r)) + (4.5 - Math.abs(4.5 - c));
-          }
-
-          if (piece.color === aiColor) {
-            totalScore = totalScore + value;
-          } else {
-            totalScore = totalScore - value;
-          }
-        }
+        priority = priority + capturedPieceValue * 10;
+        priority = priority - movingPieceValue;
       }
 
-      var aiKing = findKing(grid, aiColor);
-      var enemyColor = getOtherColor(aiColor);
-      var enemyKing = findKing(grid, enemyColor);
-
-      if (aiKing !== null && isSquareUnderAttack(grid, aiKing.row, aiKing.col, enemyColor)) {
-        totalScore = totalScore - 45;
-      }
-      if (enemyKing !== null && isSquareUnderAttack(grid, enemyKing.row, enemyKing.col, aiColor)) {
-        totalScore = totalScore + 45;
+      if (move.promoted === true) {
+        priority = priority + 800;
       }
 
-      return totalScore;
+      return priority;
     }
 
+    // Put high-priority moves at the beginning of the list.
+    // sort() compares two moves at a time. A positive result puts moveB first.
     function sortMovesBestFirst(grid, moves) {
       moves.sort(function (moveA, moveB) {
-        var scoreA = 0;
-        var victimA = grid[moveA.toRow][moveA.toCol];
-        var attackerA = grid[moveA.fromRow][moveA.fromCol];
-        if (victimA !== null) {
-          scoreA = scoreA + getPieceScore(victimA.type) * 10 - getPieceScore(attackerA.type);
-        }
-        if (moveA.promoted) {
-          scoreA = scoreA + 800;
-        }
+        var priorityA = getMovePriority(grid, moveA);
+        var priorityB = getMovePriority(grid, moveB);
 
-        var scoreB = 0;
-        var victimB = grid[moveB.toRow][moveB.toCol];
-        var attackerB = grid[moveB.fromRow][moveB.fromCol];
-        if (victimB !== null) {
-          scoreB = scoreB + getPieceScore(victimB.type) * 10 - getPieceScore(attackerB.type);
-        }
-        if (moveB.promoted) {
-          scoreB = scoreB + 800;
-        }
-
-        return scoreB - scoreA;
+        return priorityB - priorityA;
       });
+
       return moves;
     }
 
+    // Search future moves recursively. The computer tries to maximize its score while assuming the opponent tries to minimize it. Alpha and beta let it skip branches that cannot improve the result.
+    // COMPUTER PLAYER: this is the most advanced section of the project.
+    // Minimax looks ahead several turns. Recursion means this function calls
+    // itself to explore the next position. Alpha-beta pruning skips branches
+    // that cannot change the final choice. It is normal for this section to
+    // take longer to understand; the rest of the game does not require it.
     function minimax(grid, depth, alpha, beta, sideToMove, aiColor) {
       var moves = getAllLegalMoves(grid, sideToMove);
 
@@ -1829,6 +1924,7 @@
       }
     }
 
+    // Test the available moves and return the move with the highest score at the selected difficulty.
     function findBestComputerMove() {
       var moves = getAllLegalMoves(board, currentTurn);
       if (moves.length === 0) {
@@ -1867,6 +1963,7 @@
       return bestMove;
     }
 
+    // Show the thinking state, ask the computer to choose a move, then play that move.
     function startComputerTurn() {
       if (gameOver || gameMode !== "cpu" || currentTurn === playerColor || computerThinking) {
         return;
@@ -1906,6 +2003,7 @@
       }, 100);
     }
 
+    // Create a short sound with the browser audio system. Different sound names use different tones.
     function playSound(soundName) {
       if (!soundOn) {
         return;
@@ -1972,10 +2070,15 @@
         oscillator.start();
         oscillator.stop(audioContext.currentTime + duration);
       } catch (err) {
-
+        // Audio is optional. If a browser does not support it, the chess game
+        // should continue working. The warning helps a learner find the issue
+        // in the browser's developer console (press F12 to open it).
+        console.warn("Sound could not be played:", err);
       }
     }
 
+    // BUTTON AND BOARD EVENTS: connect user actions to the functions above.
+    // addEventListener runs the function whenever the chosen event happens.
     document.getElementById("board").addEventListener("click", function (event) {
       var square = event.target.closest(".square");
       if (square !== null) {
@@ -2021,7 +2124,7 @@
       updateModeDropdowns();
     });
 
-    newGame(false);
+    newGame(false)
   </script>
 </body>
 
